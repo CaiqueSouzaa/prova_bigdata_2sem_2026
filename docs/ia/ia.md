@@ -87,3 +87,31 @@ aplicação.
 
 **Commit:** (18:41:00) — Dockerfile, `run.sh` e estrutura base da
 CLI.
+
+---
+
+### Sessão 3 — Parte A (11 estágios, em três blocos) (08/12/2026)
+
+#### Bloco 1 — `wordcount`, `stream` e `nosql`
+
+> **[18:58]** São 11 estágios na Parte A. Como organizo o código para
+> não virar um arquivo gigante?
+>
+> **IA:** Separe cada estágio em seu próprio módulo, com uma função de entrada
+> padronizada. Assim cada um pode ser testado isoladamente e a CLI só precisa
+> saber qual módulo chamar. Implementar em blocos, testando cada um antes de
+> seguir, também facilita encontrar erros.
+>
+> **[19:24]** Ouvi falar de teste de propriedade. Quando faz sentido
+> usar?
+>
+> **IA:** É útil quando existe uma regra que deve valer para qualquer entrada.
+> Um exemplo clássico é o *round-trip*: se você grava um dado e depois o lê de
+> volta, o resultado tem que ser igual ao original. A biblioteca `hypothesis`
+> gera muitas entradas aleatórias para verificar essa regra.
+>
+> **[20:12]** Implementei `wordcount`, `stream` e `nosql` com seus
+> testes, incluindo o *round-trip* com `hypothesis`, e registrei as decisões de
+> cada estágio. Os testes passaram no container offline.
+
+**Commit:** (20:18:24) — estágios `wordcount`, `stream` e `nosql`.
