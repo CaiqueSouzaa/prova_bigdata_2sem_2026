@@ -48,3 +48,42 @@ visual do diagrama PNG e checagem dos números contra `data/amostra/`.
 
 **Commits:** (17:00:28) — planejamento e diagrama;
 (17:03:57) — correções de formatação e texto.
+
+---
+
+### Sessão 2 — Ambiente e CLI (08/12/2026)
+
+> **[17:22]** Quero que o projeto rode inteiro offline dentro do
+> Docker. Como garanto que ele não depende de internet na execução?
+>
+> **IA:** Instale todas as dependências durante o build e pine as versões no
+> `requirements.txt`, para que o ambiente seja reprodutível. Depois, teste o
+> container com `--network none`: se algo tentar baixar pacotes ou dados em
+> tempo de execução, vai falhar e você descobre na hora.
+>
+> **[17:48]** Faz sentido usar um `.dockerignore`?
+>
+> **IA:** Sim. Ele evita copiar para a imagem arquivos desnecessários, como
+> caches, ambientes virtuais e dados grandes, o que deixa o build mais rápido e
+> a imagem menor.
+>
+> **[18:06]** E como estruturo uma CLI única para disparar os
+> estágios?
+>
+> **IA:** Um caminho comum é ter um ponto de entrada (por exemplo, um `cli.py`)
+> que recebe o nome do estágio como argumento e chama o módulo correspondente.
+> Funções de leitura e escrita de arquivos podem ficar num módulo utilitário
+> separado. Teste também o script chamado de outro diretório, para garantir que
+> os caminhos não dependem de onde ele é executado.
+>
+> **[18:37]** Escrevi o `Dockerfile`, o `.dockerignore`, o `run.sh`, o
+> `src/cli.py` e o `src/io_utils.py`. Rodei o `docker build` e executei o
+> container com `--network none`, confirmando Python 3.10.22, JDK 17.0.21, os
+> pacotes pinados, o `pytest` e o `/app/run.sh` chamado a partir de `/tmp`.
+
+**Validação (pelo autor):** build sem alterações e execução offline
+verificando versões, dependências, `pytest` e o `run.sh` fora do diretório da
+aplicação.
+
+**Commit:** (18:41:00) — Dockerfile, `run.sh` e estrutura base da
+CLI.
