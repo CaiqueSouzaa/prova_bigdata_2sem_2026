@@ -6,6 +6,11 @@ abordagens e revisar decisões. **Todo o código, a infraestrutura e a
 documentação foram escritos pelo autor**, que também executou e validou cada
 entrega.
 
+O trabalho seguiu a sequência: planejamento → ambiente Docker → implementação
+dos 11 estágios em blocos → nuvem AWS Learner Lab → documentação analítica. As
+validações foram feitas por execução real em container Docker offline
+(`--network none`) e na conta AWS Academy Learner Lab (`us-east-1`).
+
 ---
 
 ## 2. Interações com a IA e validação de cada entrega
@@ -207,3 +212,49 @@ dos recursos.
 
 **Commit:** (23:29:15) — infra Terraform, job PySpark Medallion,
 evidências e análise de nuvem.
+
+---
+
+### Sessão 5 — Parte C (Documentação e gráficos) (08/12 – 09/12/2026)
+
+> **[23:38]** Estou escrevendo o modelo dimensional. Qual a diferença
+> prática entre tabela fato e tabela dimensão?
+>
+> **IA:** A tabela fato guarda os eventos mensuráveis (como vendas ou acessos),
+> com métricas e chaves para as dimensões. As dimensões descrevem o contexto
+> desses eventos, como cliente, produto e data. No esquema estrela, a fato fica
+> no centro, ligada às dimensões.
+>
+> **[23:52]** Como posso validar o DDL sem subir um banco completo?
+>
+> **IA:** O SQLite é uma boa opção para isso: você executa o script e confirma
+> que as tabelas e consultas rodam sem erro, sem precisar de servidor.
+>
+> **[00:04]** E nos gráficos, o que devo verificar?
+>
+> **IA:** Confira se cada gráfico tem título, eixos rotulados e unidades, e se
+> o tipo escolhido combina com o dado (por exemplo, linha para evolução no
+> tempo, barras para comparar categorias). Abrir cada imagem gerada é a forma
+> mais segura de checar.
+>
+> **[00:18]** Escrevi `fundamentos.md`, `modelo-dimensional.md` e
+> `modelo-dimensional.sql`, `visualizacao.md`, `analise.md` e `api.md`, e gerei
+> os gráficos em `docs/img/`. Validei o DDL/SQL no SQLite, extraí as métricas de
+> ML/NLP no container sobre os 5M eventos e 1,25M reviews e inspecionei cada
+> gráfico PNG.
+
+**Validação (pelo autor):** execução do DDL/SQL em SQLite, extração real das
+métricas de ML/NLP e inspeção visual de todos os gráficos.
+
+**Commit:** (00:22:39, 09/12) — documentação completa da Parte C,
+modelo dimensional e gráficos.
+
+---
+
+### Síntese
+
+A IA foi usada exclusivamente como **apoio ao aprendizado**: esclarecer
+conceitos, indicar boas práticas e sugerir formas de validar o trabalho. A
+**implementação, a execução e a validação** de todas as entregas foram feitas
+pelo autor, com execução real dos testes em ambiente isolado, execução na nuvem
+AWS e inspeção direta das saídas e evidências.
