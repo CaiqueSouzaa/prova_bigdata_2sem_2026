@@ -163,3 +163,47 @@ CLI.
 
 **Validação da Parte A (pelo autor):** 36 testes aprovados em ambiente
 offline, execução ponta a ponta dos 11 estágios e chamadas HTTP reais à API.
+
+---
+
+### Sessão 4 — Parte B (AWS Learner Lab) (08/12/2026)
+
+> **[22:41]** Preciso montar um ETL em arquitetura Medallion na AWS.
+> Pode me explicar a ideia das camadas?
+>
+> **IA:** Na Medallion, a camada Bronze guarda os dados brutos como chegaram; a
+> Silver guarda os dados limpos e padronizados; e a Gold guarda os dados
+> agregados, prontos para análise. Registros que não passam nas regras de
+> qualidade costumam ir para uma área de quarentena, em vez de serem
+> descartados.
+>
+> **[22:50]** Como garanto que a quarentena funciona antes de rodar na
+> nuvem?
+>
+> **IA:** Teste localmente injetando de propósito dados sujos (campos nulos,
+> formatos inválidos, duplicados) e confira se eles vão para a quarentena.
+> Documentar as regras num arquivo próprio também ajuda o avaliador a entender o
+> critério.
+>
+> **[22:58]** E qual a sequência segura de comandos no Terraform?
+>
+> **IA:** Uma sequência comum é `terraform fmt -check` para o formato,
+> `validate` para a sintaxe, `plan` para revisar o que será criado e só então
+> `apply`. Fixar a versão do provider evita surpresas. Num ambiente de
+> laboratório, rode `terraform destroy` ao final para não deixar recursos
+> consumindo créditos.
+>
+> **[23:25]** Escrevi o Terraform com o provider `aws = 5.31.0`, o job
+> PySpark em `aws-lab/job/etl_mercadofacil.py`, o `REGRAS_SILVER.md` e o
+> `aws-lab/nuvem.md`. Testei a quarentena localmente com dados sujos, rodei
+> `fmt -check`, `validate`, `plan` e `apply` em `us-east-1`. O Glue Job 4.0
+> processou 5M eventos com status `SUCCEEDED` em 256 s. Fiz consultas no Console
+> do Amazon Athena (prints próprios, mascarados) e finalizei com
+> `terraform destroy` completo.
+
+**Validação (pelo autor):** teste de quarentena com dados sujos, ciclo completo
+do Terraform, execução real do Glue Job, consultas no Athena e destruição total
+dos recursos.
+
+**Commit:** (23:29:15) — infra Terraform, job PySpark Medallion,
+evidências e análise de nuvem.

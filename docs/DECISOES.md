@@ -131,10 +131,51 @@
 - **O que mudaria em outro cenário:** em produção voltada a clientes externos com SLA rígido e atualização frequente de dados, migraria para **FastAPI + Uvicorn/Gunicorn** atrás de um proxy reverso/API Gateway com TLS, cache HTTP/Redis, validação OpenAPI automática e leitura direta de um banco analítico ou camada `gold/` atualizada periodicamente.
 
 ## Nuvem (AWS)
-Uma entrada para cada decisão abaixo, com os mesmos campos:
-- Alternativa ao recurso bloqueado para criar o bucket
-- Definição e propósito de cada camada (`raw`, `silver`, `gold`)
-- Regras de validação da silver e tratamento dos rejeitados
-- Escolha das tabelas gold
-- Tipo e número de workers do job
-- Organização física dos dados comparada no Athena
+
+### Alternativa ao recurso bloqueado (`aws_s3_bucket`) para criar o bucket
+- **Problema:** provisionar via Terraform (`aws = 5.31.0`) um bucket S3 privado no AWS Academy Learner Lab (`us-east-1`) que seja esvaziado e removido automaticamente no `terraform destroy`, contornando a SCP que bloqueia `aws_s3_bucket`.
+- **Escolha:** recurso nativo `terraform_data.datalake_bucket` (`aws-lab/infra/main.tf`) com provisioners `local-exec` executando `aws s3api create-bucket`, `put-public-access-block` (4 flags de bloqueio público) e `put-bucket-encryption` (SSE-S3 AES256) na criação, e `aws s3 rb s3://<bucket> --force` no `destroy`.
+- **Alternativas consideradas:** (1) `aws_cloudformation_stack` criando `AWS::S3::Bucket`; (2) criar o bucket manualmente fora do Terraform.
+- **Por que a escolha:** criar manualmente quebraria a recriabilidade por comando único; já o CloudFormation exigiria um passo adicional de esvaziamento antes do `DeleteStack` porque CloudFormation falha ao apagar buckets não vazios. `terraform_data` não requer providers adicionais além de `hashicorp/aws = 5.31.0`, cria o bucket privado em 6 segundos e garante esvaziamento + remoção completos em 3 segundos no `terraform destroy` (comprovado nas evidências 2 e 6).
+- **Limitações e riscos:** depende da AWS CLI v2 instalada na máquina que executa o Terraform e não detecta *drift* de configurações do bucket (como alterações manuais de criptografia) durante `terraform plan`.
+- **O que mudaria em outro cenário:** fora do Learner Lab, em uma conta AWS corporativa sem a SCP restritiva, utilizaria os recursos declarativos nativos `aws_s3_bucket` (com `force_destroy` controlado por ambiente), `aws_s3_bucket_public_access_block` e `aws_s3_bucket_server_side_encryption_configuration`.
+
+### Definição e propósito de cada camada (`raw`, `silver`, `gold`)
+- **Problema:** organizar 938,7 MiB de dados brutos em múltiplos formatos (5M eventos, 250k produtos, 1,25M reviews) em um Data Lake governado, auditável e performático para consultas SQL.
+- **Escolha:** arquitetura Medallion em três prefixos S3 isolados: `raw/` (pouso imutável sem alteração de formato), `silver/` (Parquet Snappy tipado, validado e deduplicado, com `quarentena/` para rejeitados) e `gold/` (tabelas analíticas agregadas e eventos enriquecidos prontos para Glue Crawler e Athena).
+- **Alternativas consideradas:** (1) consultar diretamente a camada `raw/` JSONL no Athena sem camada intermediária; (2) arquitetura em duas camadas (`raw` → `gold`) sem `silver`.
+- **Por que a escolha:** consultar JSONL bruto no Athena exigiria ler 623,7 MiB de texto a cada query sem validação de qualidade. A camada `silver/` reduziu os 800,8 MiB brutos de JSON/JSONL para **141,6 MiB** em Parquet Snappy (**-82,3% / 5,66× menor**) e serve de base única confiável tanto para as tabelas `gold` atuais quanto para futuros modelos de ML/NLP sem reprocessar JSON bruto.
+- **Limitações e riscos:** manter três cópias lógicas aumenta o espaço total em S3 (372,3 MiB em `silver+gold` além dos 938,7 MiB em `raw`) e exige disciplina de governança/ciclo de vida.
+- **O que mudaria em outro cenário:** com atualizações frequentes (*upserts*/LGPD deletes) em terabytes, evoluiria `silver/` e `gold/` para tabelas transacionais **Apache Iceberg** no S3, unindo ACID, *time travel* e compactação automática.
+
+### Regras de validação da `silver` e tratamento dos rejeitados
+- **Problema:** impedir que nulos, tipos malformados, `event_type` fora do domínio, preços `<= 0`, ratings fora de `[1, 5]` ou duplicatas por chave primária contaminem indicadores financeiros na camada `gold`.
+- **Escolha:** leitura *string-first* da camada `raw/` em `aws-lab/job/etl_mercadofacil.py` com 14 regras explícitas (`R-EVT-01..06`, `R-PRD-01..04`, `R-REV-01..04` documentadas em `aws-lab/REGRAS_SILVER.md`), desviando 100% dos registros inválidos e duplicados para `quarentena/<tabela>/` com `motivo_rejeicao`, `tabela_origem` e `processado_em`.
+- **Alternativas consideradas:** (1) descartar linhas inválidas com `.dropna()`/`.filter()` silencioso; (2) abortar todo o job (*fail-fast*) ao primeiro registro corrompido.
+- **Por que a escolha:** o descarte silencioso impede auditoria de perda de receita, enquanto *fail-fast* derrubaria um pipeline de 5 milhões de registros por um único evento malformado. A leitura *string-first* evita que valores não numéricos (ex.: `"abc"`) virem `NULL` sem causa identificável, e a quarentena preserva rastreabilidade completa (validada em `tests/test_aws_etl_local.py` com 5 defeitos injetados).
+- **Limitações e riscos:** a deduplicação por `Window.partitionBy(id)` exige *shuffle* global sobre todos os registros válidos, elevando memória/tempo conforme o volume cresce; além disso, a quarentena precisa de alertas/SLAs para não virar um "cemitério de dados".
+- **O que mudaria em outro cenário:** em produção contínua, adicionaria um limite percentual de rejeição (*circuit breaker*, ex.: falhar se `quarentena > 5%`), métricas publicadas no CloudWatch e deduplicação incremental por janela de data.
+
+### Escolha das tabelas `gold`
+- **Problema:** materializar ao menos duas tabelas de negócio orientadas às perguntas comerciais da MercadoFacil e viabilizar a comparação física no Athena.
+- **Escolha:** quatro tabelas Parquet em `gold/`: (1) `receita_por_categoria` (obrigatória, mesma regra do estágio `sql` acrescida de `total_compras` e `ticket_medio`); (2) `funil_por_categoria_marca` (`views`, `add_to_cart`, `purchases`, `taxa_conversao_pct` e `receita_total` por categoria e marca); e (3–4) `eventos_enriquecidos_flat` e `eventos_enriquecidos_particionado` (mesma tabela detalhada para o benchmark no Athena).
+- **Alternativas consideradas:** (1) criar apenas `receita_por_categoria` e `receita_por_usuario` (50 usuários fixos no gerador); (2) deixar todas as agregações para views dinâmicas no Athena.
+- **Por que a escolha:** `funil_por_categoria_marca` responde diretamente à eficiência comercial (combinando as 5 categorias × 5 marcas = 25 segmentos, revelando taxa de conversão ~16,6%–17,0% e receita de ~R\$ 5,2 milhões nos líderes) com apenas **2,9 KiB** em disco e consultas de **441 ms / 1,09 KB** no Athena, enquanto `receita_por_categoria` ocupa **1,4 KiB** (**528 ms / 0,28 KB** no Athena).
+- **Limitações e riscos:** tabelas pré-agregadas não suportam filtros em granularidade não prevista (ex.: por hora do dia ou usuário específico), exigindo consulta à tabela `eventos_enriquecidos_particionado` para análises ad-hoc.
+- **O que mudaria em outro cenário:** em produção com múltiplos times de BI, manteria apenas `eventos_enriquecidos_particionado` (em Iceberg) como camada analítica detalhada e as tabelas agregadas como *data marts* atualizados incrementalmente, removendo a cópia `flat` usada apenas para o benchmark.
+
+### Tipo e número de workers do job
+- **Problema:** dimensionar o AWS Glue Job 4.0 para processar 5M eventos + 250k produtos + 1,25M reviews dentro da sessão de 4 h do Learner Lab, minimizando consumo de DPUs.
+- **Escolha:** `worker_type = "G.1X"` (1 DPU, 4 vCPUs, 16 GB RAM) com `number_of_workers = 2` (2 DPUs totais), aliado a `repartition(4)` na escrita da `silver` e `repartition("event_type", "category")` na `gold` particionada para evitar centenas de arquivos minúsculos.
+- **Alternativas consideradas:** (1) `G.2X` com 4+ workers (8+ DPUs); (2) `G.025X` (0,25 DPU, voltado a micro-cargas de streaming).
+- **Por que a escolha:** o volume de 800,8 MiB brutos foi processado integralmente em **256 s (4 min 16 s)** consumindo apenas **0,1425 DPU-h** (equivalente a ~\$0,06 em preço público `us-east-1`), sem qualquer erro de OOM ou *spill* crítico. Aumentar para 4–10 workers `G.2X` multiplicaria o custo por DPU para ganhar poucos segundos além do tempo fixo de orquestração e escrita em S3.
+- **Limitações e riscos:** para volumes 100×–1.000× maiores (cenário de 1 TB por base), 2 workers `G.1X` levariam horas ou sofreriam *spill* pesado durante o *shuffle* de deduplicação por `event_id`.
+- **O que mudaria em outro cenário:** no cenário de 1 TB por base, escalaria para **20 workers `G.2X` (40 DPUs)** com **Glue Auto Scaling** ativado e execução **Glue Flex** (`$0,29/DPU-h`) sobre partições diárias incrementais.
+
+### Organização física dos dados comparada no Athena
+- **Problema:** comprovar empiricamente o impacto da organização física dos arquivos Parquet no volume escaneado, tempo de resposta e custo de consultas no Amazon Athena.
+- **Escolha:** comparar a mesma tabela de 5 milhões de eventos enriquecidos em **Parquet Snappy plano** (`eventos_enriquecidos_flat`, 4 arquivos / 127,2 MiB) contra **Parquet Snappy particionado por `(event_type, category)`** (`eventos_enriquecidos_particionado`, 15 partições / 103,5 MiB total, 2,2 MiB na partição alvo).
+- **Alternativas consideradas:** (1) comparar CSV/JSON puro contra Parquet; (2) particionar por `user_id` (50 partições) ou `event_id` (alta cardinalidade — antipadrão de *small files*).
+- **Por que a escolha:** comparar Parquet plano vs. Parquet particionado isola exatamente o efeito do **particionamento físico** mantendo o mesmo formato colunar e compressão Snappy. As colunas `event_type` (3 valores) e `category` (5 valores) formam apenas **15 partições equilibradas** (2,2 a 12,3 MiB cada — sem explosão de pequenos arquivos) e coincidem com os filtros mais frequentes do negócio (`WHERE event_type = 'purchase' AND category = ...`), reduzindo os bytes escaneados no Athena de **25,93 MB** para **471,52 KB** (**-98,22% / 56,3× menos**) e o tempo de execução no console de **1.014 ms** para **728 ms** (**-28,2%**).
+- **Limitações e riscos:** consultas que não filtrem por `event_type` ou `category` perdem o benefício do *partition pruning* e precisam abrir 15 arquivos em vez de 4; se a cardinalidade de categorias crescesse para milhares, particionar por `category` geraria *small files* degradando listagem no S3 e planejamento do Athena.
+- **O que mudaria em outro cenário:** em produção multi-ano com dezenas de categorias, particionaria primariamente por **tempo (`ano/mes/dia`)** (ou usaria **Apache Iceberg** com particionamento oculto e ordenação Z-Order/sort por `event_type` e `category`), evitando proliferação de partições pequenas.

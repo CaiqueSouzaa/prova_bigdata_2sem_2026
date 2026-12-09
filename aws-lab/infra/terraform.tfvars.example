@@ -1,0 +1,10 @@
+# Copie este arquivo para terraform.tfvars e preencha com os dados da sua conta
+# AWS Academy Learner Lab. NUNCA versione o arquivo terraform.tfvars.
+
+aws_region             = "us-east-1"
+lab_role_arn           = "arn:aws:iam::<ID_DA_CONTA>:role/LabRole"
+bucket_name            = "mercadofacil-datalake-<seu-identificador-unico>"
+project_prefix         = "mercadofacil"
+glue_worker_type       = "G.1X"
+glue_number_of_workers = 2
+
