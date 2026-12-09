@@ -26,9 +26,10 @@ WORKDIR /app
 COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
-# Copia o codigo do repositorio e garante permissao e quebra de linha LF no run.sh
+# Copia o codigo do repositorio e garante permissao e quebra de linha LF nos scripts shell
 COPY . /app
-RUN sed -i 's/\r$//' /app/run.sh && chmod +x /app/run.sh
+RUN sed -i 's/\r$//' /app/run.sh /app/aws-lab/scripts/*.sh \
+    && chmod +x /app/run.sh /app/aws-lab/scripts/*.sh
 
 ENTRYPOINT []
 CMD ["bash"]
