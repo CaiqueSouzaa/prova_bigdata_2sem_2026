@@ -115,3 +115,26 @@ CLI.
 > cada estágio. Os testes passaram no container offline.
 
 **Commit:** (20:18:24) — estágios `wordcount`, `stream` e `nosql`.
+
+#### Bloco 2 — `rdd`, `sql`, `ml` e `nlp`
+
+> **[20:35]** Qual a diferença prática entre trabalhar com RDD e com
+> Spark SQL?
+>
+> **IA:** O RDD é a API de mais baixo nível: você controla cada transformação,
+> mas o Spark otimiza menos. Com Spark SQL e DataFrames, você descreve o
+> resultado desejado e o otimizador escolhe o plano de execução. Comparar as
+> duas abordagens sobre o mesmo dado ajuda a justificar as decisões.
+>
+> **[21:02]** Nos estágios de ML e NLP, como escolho as métricas para
+> avaliar os modelos?
+>
+> **IA:** Depende da tarefa. Em classificação, acurácia sozinha engana quando as
+> classes são desbalanceadas, então vale olhar também precisão, revocação e F1.
+> Separe sempre dados de treino e teste, para que a métrica reflita dados que o
+> modelo não viu.
+>
+> **[21:38]** Implementei `rdd`, `sql`, `ml` e `nlp` com testes e
+> registrei as decisões. Rodei a suíte novamente no container offline.
+
+**Commit:** (21:43:11) — estágios `rdd`, `sql`, `ml` e `nlp`.
