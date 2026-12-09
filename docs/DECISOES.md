@@ -99,16 +99,36 @@
 - **O que mudaria em outro cenário:** em produção com avaliações livres de clientes reais (gírias, erros ortográficos, negações e sarcasmo) em escala de milhões de registros, adotaria pré-processamento com tratamento de negação/lematização e um modelo contextual (ou Spark NLP / Transformer *fine-tuned* em português) com avaliação contínua contra as notas reais (`rating`).
 
 ## DW
-(mesmos campos)
+- **Problema:** construir o ranking das até 5 categorias de maior receita da MercadoFacil (`top_categories.csv`) a partir de `revenue_by_category.csv` (3 categorias na amostra, 5 no domínio em escala), atribuindo `rank` a partir de 1 com desempate alfabético por `category`.
+- **Escolha:** carga em um *data mart* dimensional relacional em memória com **SQLite (`sqlite3`)** (`dim_categoria` com chave substituta `sk_categoria` + `fato_receita_categoria`) e cálculo do ranking via função analítica SQL `ROW_NUMBER() OVER (ORDER BY f.revenue DESC, d.category ASC) LIMIT 5`.
+- **Alternativas consideradas:** (1) ordenação direta de lista em Python (`sorted` + `enumerate`); (2) Apache Hive ou PostgreSQL rodando como serviço externo.
+- **Por que a escolha:** o estágio materializa o padrão *schema-on-write* e consultas OLAP de Data Warehouse vistos na Aula 9 sem exigir um SGBD externo no container offline. O uso de `ROW_NUMBER() OVER` em SQL garante determinismo no desempate (`revenue DESC, category ASC`), separa dimensão e fato de forma coerente com `docs/modelo-dimensional.sql` e executa em poucos milissegundos sobre a tabela já agregada pelo estágio `sql`.
+- **Limitações e riscos:** SQLite em memória não suporta escrita concorrente massiva, armazenamento colunar distribuído nem tabelas fato de terabytes sem pré-agregação.
+- **O que mudaria em outro cenário:** em produção com histórico multi-ano e múltiplas dimensões (tempo, produto, marca, vendedor, cliente), publicaria o esquema Estrela em um Data Warehouse colunar gerenciado (ex.: Amazon Redshift) ou em tabelas Parquet/Iceberg no Data Lake consultadas via Amazon Athena / Apache Hive.
 
 ## visualização
-(mesmos campos)
+- **Problema:** preparar o dataset analítico de dashboard (`dashboard_dataset.csv`) com participação percentual (`pct_share`) sobre a receita das categorias ranqueadas pelo estágio `dw`, garantindo 2 casas decimais e ordenação por `rank` crescente.
+- **Escolha:** camada leve de pós-agregação em Python (`src/stages/viz.py`) que lê `top_categories.csv` (no máximo 5 linhas), calcula `pct_share = revenue / soma_revenue * 100` (tratando soma zero sem erro de divisão) e gera CSV limpo pronto para consumo por dashboards e pela API; os gráficos estáticos em `docs/img/` serão gerados a partir desses dados pré-agregados.
+- **Alternativas consideradas:** (1) calcular percentuais diretamente sobre os 5 milhões de eventos brutos em cada abertura de dashboard; (2) acoplar um servidor BI (Apache Superset / Zeppelin) dentro do container de prova.
+- **Por que a escolha:** conforme a Aula 10, visualizar grandes volumes exige **agregação prévia** para evitar *overplotting* e latência elevada. Na amostra, o dataset condensa 60 eventos em 3 linhas (`livros`: 48,76%, `eletronicos`: 37,42%, `moda`: 13,83%), e na escala condensa 5 milhões de eventos em no máximo 5 linhas — tamanho trivial que dispensa JVM/Spark e elimina overhead desnecessário na camada de apresentação.
+- **Limitações e riscos:** percentuais arredondados individualmente para 2 casas decimais podem somar 100,01% ou 99,99% (na amostra: `48,76 + 37,42 + 13,83 = 100,01%`), efeito normal de arredondamento padrão; além disso, `pct_share` é relativo às categorias presentes em `top_categories.csv` (Top 5) e não ao catálogo inteiro quando houver mais de 5 categorias.
+- **O que mudaria em outro cenário:** se o marketplace expandisse para dezenas de categorias e precisasse de filtros interativos (*drill-down* por marca, período e região), conectaria Apache Superset ou Amazon QuickSight diretamente às tabelas `gold/` via Athena, mantendo uma categoria agregada "Outras" para preservar o denominador de 100%.
 
 ## pipeline integrado
-(mesmos campos)
+- **Problema:** orquestrar ponta a ponta todos os estágios anteriores a partir do diretório bruto (`data/amostra/`) e consolidar os sete indicadores-chave em `pipeline_summary.json` com garantia de consistência entre estágios.
+- **Escolha:** orquestrador programático em `src/stages/pipeline.py` que invoca diretamente as funções públicas `executar(...)` de cada estágio em um diretório temporário isolado (`tempfile.TemporaryDirectory`), **compartilhando uma única `SparkSession`** entre os estágios Spark (`stream`, `rdd` e `sql`) e encerrando-a em bloco `finally`.
+- **Alternativas consideradas:** (1) invocar cada estágio como subprocesso separado via `./run.sh`; (2) reimplementar os cálculos diretamente dentro de `pipeline.py` sem chamar os módulos dos estágios; (3) Apache Airflow.
+- **Por que a escolha:** chamar as funções `executar(...)` dos módulos reais garante fonte única de verdade (evita divergência entre a saída isolada de um estágio e o resumo consolidado), enquanto compartilhar uma única `SparkSession` elimina duas inicializações redundantes da JVM (reduzindo o tempo de execução de ~35 s para ~12 s no container offline). Um orquestrador externo como Airflow não se justifica para um único comando CLI autocontido.
+- **Limitações e riscos:** não possui controle de retentativas automáticas por tarefa, persistência de estado intermediário em caso de falha parcial nem agendamento periódico (cron/DAG distribuído).
+- **O que mudaria em outro cenário:** em produção com execução diária/horária e múltiplas equipes, migraria a orquestração para **Apache Airflow** ou **AWS Step Functions**, persistindo os artefatos intermediários em camadas do S3 com monitoramento, alertas e *backfill* por partição de data.
 
 ## api
-(mesmos campos)
+- **Problema:** expor os resultados pré-calculados da MercadoFacil (`revenue_by_category.csv`, `top_categories.csv`, `dashboard_dataset.csv` e `pipeline_summary.json`) via serviço HTTP local concorrente, somente leitura, escutando em `0.0.0.0:<porta>`, pronto em `/health` em até 30 segundos dentro do container offline.
+- **Escolha:** servidor HTTP/1.1 real baseado em **`http.server.ThreadingHTTPServer`** da biblioteca padrão do Python 3.10 (`src/stages/api.py`), carregando todos os 4 artefatos em um repositório imutável em memória (`RepositorioSomenteLeitura`) na inicialização, tratando `SIGTERM`/`SIGINT` para encerramento gracioso e serializando respostas em JSON UTF-8 com `sort_keys=True` (incluindo `404` e `405` padronizados em `{"erro": "..."}`).
+- **Alternativas consideradas:** (1) FastAPI + Uvicorn; (2) Flask + Gunicorn; (3) `HTTPServer` single-thread.
+- **Por que a escolha:** `requirements.txt` não inclui FastAPI, Flask nem Uvicorn; adicionar frameworks externos aumentaria o risco de conflito de versões e o tamanho da imagem Docker, enquanto `ThreadingHTTPServer` já faz parte do Python 3.10, atende requisições concorrentes em *threads* dedicadas (validado com 20 requisições simultâneas nos testes), sobe em **< 0,2 segundo** (150× abaixo do teto de 30 s) e oferece controle absoluto sobre ordenação de chaves JSON, *status codes* `404`/`405` e ausência de escrita em disco. Um servidor *single-thread* foi descartado por bloquear clientes concorrentes.
+- **Limitações e riscos:** o modelo *thread-per-request* do `ThreadingHTTPServer` não substitui um servidor ASGI/WSGI de produção em altíssima concorrência (milhares de conexões simultâneas), não implementa autenticação, rate-limiting, TLS nativo nem recarregamento dinâmico (*hot reload*) se os CSVs mudarem após a inicialização.
+- **O que mudaria em outro cenário:** em produção voltada a clientes externos com SLA rígido e atualização frequente de dados, migraria para **FastAPI + Uvicorn/Gunicorn** atrás de um proxy reverso/API Gateway com TLS, cache HTTP/Redis, validação OpenAPI automática e leitura direta de um banco analítico ou camada `gold/` atualizada periodicamente.
 
 ## Nuvem (AWS)
 Uma entrada para cada decisão abaixo, com os mesmos campos:

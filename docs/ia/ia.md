@@ -138,3 +138,28 @@ CLI.
 > registrei as decisões. Rodei a suíte novamente no container offline.
 
 **Commit:** (21:43:11) — estágios `rdd`, `sql`, `ml` e `nlp`.
+
+#### Bloco 3 — `dw`, `viz`, `pipeline` e `api`
+
+> **[21:55]** No estágio `pipeline`, como encadeio as etapas de forma
+> que uma falha não deixe dados pela metade?
+>
+> **IA:** Faça cada etapa ler a saída da anterior e só gravar seu resultado no
+> final, quando tudo der certo. Assim, se algo falhar, a saída antiga continua
+> íntegra e você pode reexecutar a etapa sem efeitos colaterais.
+>
+> **[22:14]** E como testo a API de verdade, além dos testes
+> unitários?
+>
+> **IA:** Suba o serviço dentro do container e faça requisições HTTP reais aos
+> endpoints, conferindo códigos de status e conteúdo das respostas.
+>
+> **[22:31]** Implementei `dw`, `viz`, `pipeline` e `api`. Rodei a
+> suíte completa no container offline: **36 testes passando**. Também executei
+> os 11 estágios ponta a ponta via `/app/run.sh` e fiz requisições HTTP reais
+> contra a API.
+
+**Commit:** (22:36:48) — estágios `dw`, `viz`, `pipeline` e `api`.
+
+**Validação da Parte A (pelo autor):** 36 testes aprovados em ambiente
+offline, execução ponta a ponta dos 11 estágios e chamadas HTTP reais à API.
