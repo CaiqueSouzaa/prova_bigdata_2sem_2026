@@ -52,7 +52,7 @@ aws sts get-caller-identity --region us-east-1
 aws iam get-role --role-name LabRole --query Role.Arn --output text --region us-east-1
 
 # 2. (Opcional) Validar o job ETL localmente no container Docker sem AWS
-(Não funcionou) docker run --rm --network none mercadofacil-bigdata:dev bash /app/aws-lab/scripts/executar_local.sh 2000
+docker run --rm --network none mercadofacil-bigdata:latest /app/aws-lab/scripts/executar_local.sh 2000
 
 # 3. Preparar terraform.tfvars a partir do modelo (NUNCA versionar terraform.tfvars)
 cp aws-lab/infra/terraform.tfvars.example aws-lab/infra/terraform.tfvars
@@ -74,9 +74,6 @@ python gerar_dados.py --modo escala --seed 42 --saida aws-lab/data/escala
   mercadofacil-etl-medallion \
   mercadofacil-gold-crawler \
   aws-lab/data/escala
-  
-# 6.1. Versão Windows Enviar camada raw/ ao S3, executar Glue Job 4.0 e rodar Glue Crawler
-./aws-lab/scripts/executar_pipeline_aws.sh <seu-bucket> mercadofacil-etl-medallion mercadofacil-gold-crawler aws-lab/data/escala
 
 # 7. Conferir o volume enviado no S3
 aws s3 ls s3://<seu-bucket>/raw/ --recursive --human-readable --summarize --region us-east-1

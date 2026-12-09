@@ -37,7 +37,7 @@ imediatamente com código de saída diferente de `0`.
 
 ```bash
 # 1. Gerar os artefatos de entrada no container e subir a API na porta 8000
-docker run --rm -p 8000:8000 mercadofacil-bigdata:dev bash -c '
+docker run --rm -p 8000:8000 mercadofacil-bigdata:latest bash -c '
   mkdir -p /tmp/out &&
   /app/run.sh sql --input /app/data/amostra --output /tmp/out/revenue_by_category.csv &&
   /app/run.sh dw --input /tmp/out/revenue_by_category.csv --output /tmp/out/top_categories.csv &&
