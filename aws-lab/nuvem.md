@@ -64,16 +64,41 @@ terraform -chdir=aws-lab/infra init
 terraform -chdir=aws-lab/infra validate
 terraform -chdir=aws-lab/infra plan
 terraform -chdir=aws-lab/infra apply -auto-approve
+```
 
-# 5. Gerar o dataset em escala (5.000.000 eventos, seed 42) — NÃO versionar aws-lab/data/
+**Passo 5 — Gerar o dataset em escala (5.000.000 eventos, seed 42) em ambiente virtual (`venv`)** *(NÃO versionar `aws-lab/data/` nem `.venv/`)*:
+
+**Linux (Bash):**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 python gerar_dados.py --modo escala --seed 42 --saida aws-lab/data/escala
+deactivate
+```
 
+**Windows (PowerShell):**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python gerar_dados.py --modo escala --seed 42 --saida aws-lab/data/escala
+deactivate
+```
+
+```bash
 # 6. Enviar camada raw/ ao S3, executar Glue Job 4.0 e rodar Glue Crawler
+# Linux
 ./aws-lab/scripts/executar_pipeline_aws.sh \
   <seu-bucket> \
   mercadofacil-etl-medallion \
   mercadofacil-gold-crawler \
   aws-lab/data/escala
+
+# Windows
+./aws-lab/scripts/executar_pipeline_aws.sh <seu-bucket> mercadofacil-etl-medallion mercadofacil-gold-crawler aws-lab/data/escala
 
 # 7. Conferir o volume enviado no S3
 aws s3 ls s3://<seu-bucket>/raw/ --recursive --human-readable --summarize --region us-east-1
@@ -278,10 +303,10 @@ Todas as evidências possuem data/hora visíveis, região `us-east-1` (Norte da 
 
 | # | Item exigido | Arquivo de evidência |
 |---|---|---|
-| **1** | `aws sts get-caller-identity` (sessão `voclabs` + `LabRole`) | [evidencias/01_sts_caller_identity.png](evidencias/01_sts_caller_identity.png) |
-| **2** | `terraform apply` concluído (5 recursos criados) | [evidencias/terraform-apply.png](evidencias/terraform-apply.png) |
-| **3** | Dataset em escala no S3 (`aws s3 ls --summarize`, 7 objetos / 938,7 MiB) | [evidencias/aws-s3-ls.png](evidencias/aws-s3-ls.png) |
-| **4** | Glue Job 4.0 em `SUCCEEDED` (`256 s`, `0,1425 DPU-h`, `2 G.1X`) | [`evidencias/aws-glue-sucesso.png`](evidencias/aws-glue-sucesso.png) |
-| **5** | Consulta no Athena sobre a camada `gold/` (receita, funil e benchmark físico) | [`evidencias/aws-athena-01.png`](evidencias/aws-athena-01.png), [`evidencias/aws-athena-02.png`](evidencias/aws-athena-02.png), [`evidencias/aws-athena-03.png`](evidencias/aws-athena-03.png), [`evidencias/aws-athena-04.png`](evidencias/aws-athena-04.png) |
-| **6** | `terraform destroy` concluído (5 recursos destruídos e bucket removido) | [evidencias/terraform-destroy.png](evidencias/terraform-destroy.png) |
+| **1** | `aws sts get-caller-identity` (sessão `voclabs` + `LabRole`) | `evidencias/01_sts_caller_identity.png` *(adicionar print do terminal)* |
+| **2** | `terraform apply` concluído (5 recursos criados) | `evidencias/02_terraform_apply.png` *(adicionar print do terminal)* |
+| **3** | Dataset em escala no S3 (`aws s3 ls --summarize`, 7 objetos / 938,7 MiB) | `evidencias/03_s3_dataset_escala.png` *(adicionar print do terminal)* |
+| **4** | Glue Job 4.0 em `SUCCEEDED` (`256 s`, `0,1425 DPU-h`, `2 G.1X`) | [`evidencias/04_glue_job_succeeded.png`](evidencias/04_glue_job_succeeded.png) e [`evidencias/04a_glue_job_monitoring.png`](evidencias/04a_glue_job_monitoring.png) |
+| **5** | Consulta no Athena sobre a camada `gold/` (receita, funil e benchmark físico) | [`evidencias/05_athena_receita_por_categoria.png`](evidencias/05_athena_receita_por_categoria.png), [`evidencias/05b_athena_funil_categoria_marca.png`](evidencias/05b_athena_funil_categoria_marca.png), [`evidencias/05c_athena_benchmark_flat.png`](evidencias/05c_athena_benchmark_flat.png), [`evidencias/05d_athena_benchmark_particionado.png`](evidencias/05d_athena_benchmark_particionado.png) |
+| **6** | `terraform destroy` concluído (5 recursos destruídos e bucket removido) | `evidencias/06_terraform_destroy.png` *(adicionar print do terminal)* |
 
